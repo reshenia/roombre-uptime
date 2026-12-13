@@ -1,5 +1,5 @@
 {
- "_last_check": "2026-12-13T11:42:33Z",
+ "_last_check": "2026-12-13T16:23:18Z",
  "app.roombre.com": {
   "checks_down": 0,
   "down_since": null,
@@ -16,6 +16,16 @@
   "phone_at": null
  },
  "krasotata.net": {
+  "checks_down": 0,
+  "down_since": null,
+  "phone_at": null
+ },
+ "roombre.com": {
+  "checks_down": 0,
+  "down_since": null,
+  "phone_at": null
+ },
+ "roombre.com блог": {
   "checks_down": 0,
   "down_since": null,
   "phone_at": null
