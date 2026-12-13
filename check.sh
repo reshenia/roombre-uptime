@@ -56,13 +56,22 @@ probe() {   # probe <вид> <цел> <очаквано> → „ok“ или о�
 }
 
 declare -A RESULT
+# Първо минаваме всички; провалилите се пробваме пак след ОБЩА пауза от 45 с
+# (ако целият сървър лежи, иначе проверката би траяла по минута на адрес).
+FAILED=()
 for t in "${TARGETS[@]}"; do
     IFS='|' read -r name kind target want <<<"$t"
-    r=$(probe "$kind" "$target" "$want")
-    if [ "$r" != ok ]; then sleep 60; r=$(probe "$kind" "$target" "$want"); fi
-    RESULT[$name]=$r
-    echo "$name: $r"
+    RESULT[$name]=$(probe "$kind" "$target" "$want")
+    [ "${RESULT[$name]}" = ok ] || FAILED+=("$t")
 done
+if [ ${#FAILED[@]} -gt 0 ]; then
+    sleep 45
+    for t in "${FAILED[@]}"; do
+        IFS='|' read -r name kind target want <<<"$t"
+        RESULT[$name]=$(probe "$kind" "$target" "$want")
+    done
+fi
+for t in "${TARGETS[@]}"; do IFS='|' read -r name _ <<<"$t"; echo "$name: ${RESULT[$name]}"; done
 
 notify() {   # notify <приоритет> <заглавие> <текст>
     [ -n "${NTFY_TOPIC:-}" ] || return 0
@@ -99,7 +108,7 @@ for name, res in cur.items():
         if s["checks_down"] >= 2 and not s.get("phone_at"):
             s["phone_at"] = now
             acts.append(("phone", name, f"{name} не отговаря от {s['down_since']} — {res}. Claude е уведомен."))
-        elif s["checks_down"] >= 2 and s.get("phone_at") and s["checks_down"] % 12 == 0:
+        elif s["checks_down"] >= 2 and s.get("phone_at") and s["checks_down"] % 30 == 0:
             acts.append(("phone", name, f"{name} още не отговаря (от {s['down_since']}) — {res}."))
     st[name] = s
 st["_last_check"] = now
