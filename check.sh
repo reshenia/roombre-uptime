@@ -26,6 +26,9 @@ TARGETS=(
   "dns ns1.roombre.app|dns|bfree.bg|SOA"
 )
 
+# Сървърите зад Cloudflare (за проверка покрай него, ако Cloudflare спре проверката)
+declare -A ORIGINS=( [roombre.com]=164.138.218.155 )
+
 probe() {   # probe <вид> <цел> <очаквано> → „ok“ или описание на проблема
     local kind=$1 target=$2 want=$3 out code body
     if [ "$kind" = dns ]; then
@@ -35,6 +38,16 @@ probe() {   # probe <вид> <цел> <очаквано> → „ok“ или о�
     fi
     body=$(curl -s -m 25 -A 'RoombreUptime/1.0 (+github actions)' -w '\n%{http_code}' "$target" 2>&1)
     code=${body##*$'\n'}; body=${body%$'\n'*}
+    # Cloudflare понякога показва „Just a moment…“ на машините на GitHub. Значи
+    # Cloudflare работи — тогава питаме направо хостинга зад него.
+    if [ "$code" = 403 ] && grep -q 'challenge-platform' <<<"$body"; then
+        host=${target#https://}; host=${host%%/*}
+        origin=${ORIGINS[$host]:-}
+        if [ -n "$origin" ]; then
+            body=$(curl -s -m 25 --resolve "$host:443:$origin" -w '\n%{http_code}' "$target" 2>&1)
+            code=${body##*$'\n'}; body=${body%$'\n'*}
+        fi
+    fi
     if [ "$want" = ok ]; then
         [ "$code" = 200 ] && [ "${body:0:2}" = ok ] && echo ok || echo "код $code, отговор „${body:0:40}“"
     else
