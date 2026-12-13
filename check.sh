@@ -1,5 +1,5 @@
 #!/bin/bash
-# Проверка отвън на сайтовете на server.roombre.app — върви в GitHub Actions
+# Проверка отвън на сайтовете на server.roombre.app и на roombre.com (superhosting) — върви в GitHub Actions
 # на всеки ~5 минути (GitHub понякога закъснява с няколко минути).
 #
 # Какво прави при проблем:
@@ -21,6 +21,8 @@ TARGETS=(
   "epicstamp.com|http|https://epicstamp.com/robots.txt|200"
   "vedro.one|http|https://vedro.one/robots.txt|200"
   "krasotata.net|http|https://krasotata.net/robots.txt|200"
+  "roombre.com|http|https://roombre.com/robots.txt|200"
+  "roombre.com блог|http|https://roombre.com/blog/|200"
   "dns ns1.roombre.app|dns|bfree.bg|SOA"
 )
 
