@@ -75,8 +75,11 @@ for t in "${TARGETS[@]}"; do IFS='|' read -r name _ <<<"$t"; echo "$name: ${RESU
 
 notify() {   # notify <приоритет> <заглавие> <текст>
     [ -n "${NTFY_TOPIC:-}" ] || return 0
-    curl -s -m 15 -H "Title: $2" -H "Priority: $1" -H "Tags: rotating_light" \
-         -d "$3" "https://ntfy.sh/$NTFY_TOPIC" >/dev/null || true
+    # JSON, а не заглавки: кирилицата в HTTP заглавка пристига като „???“.
+    local prio=5; [ "$1" = urgent ] || prio=3
+    python3 -c 'import json,sys; print(json.dumps({"topic":sys.argv[1],"title":sys.argv[2],"message":sys.argv[3],"priority":int(sys.argv[4]),"tags":["rotating_light"]}, ensure_ascii=False))' \
+        "$NTFY_TOPIC" "$2" "$3" "$prio" |
+    curl -s -m 15 -H "Content-Type: application/json; charset=utf-8" --data-binary @- https://ntfy.sh/ >/dev/null || true
 }
 fire() {     # fire <текст> — събужда Claude
     [ -n "${FIRE_URL:-}" ] && [ -n "${FIRE_TOKEN:-}" ] || return 0
