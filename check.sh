@@ -6,7 +6,7 @@
 #   1. Проверява пак след 60 с — кратко трепване не вдига никого.
 #   2. Щом се потвърди: събужда Claude (задачата в облака, ако FIRE_URL е зададен).
 #   3. Ако продължава и на следващата проверка: известие на телефона (ntfy).
-#   4. При възстановяване: тихо известие „отново работи“.
+#   4. При възстановяване: тихо известие „отново работи“ (Claude не се буди).
 # Състоянието се пази в state/status.json (commit в това хранилище).
 set -u
 mkdir -p state
@@ -129,7 +129,7 @@ while IFS=$'\t' read -r act name text; do
     case $act in
         fire)      FIRE_TEXT+="$text"$'\n' ;;
         phone)     notify urgent "Roombre: $name не отговаря" "$text" ;;
-        recovered) notify low "Roombre: $name работи" "$text"; FIRE_TEXT+="$text"$'\n' ;;
+        recovered) notify low "Roombre: $name работи" "$text" ;;   # без събуждане: оправеното не иска Claude
     esac
 done < actions.txt
 [ -n "$FIRE_TEXT" ] && fire "$FIRE_TEXT"
