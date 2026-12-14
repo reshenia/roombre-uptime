@@ -4,7 +4,7 @@
 #
 # Какво прави при проблем:
 #   1. Проверява пак след 60 с — кратко трепване не вдига никого.
-#   2. Щом се потвърди: събужда Claude (задачата в облака, ако FIRE_URL е зададен).
+#   2. Щом не отговаря и на следващата проверка (~4 мин): събужда Claude (задачата в облака, ако FIRE_URL е зададен).
 #   3. Ако продължава и на следващата проверка: известие на телефона (ntfy).
 #   4. При възстановяване: тихо известие „отново работи“ (Claude не се буди).
 # Състоянието се пази в state/status.json (commit в това хранилище).
@@ -77,7 +77,7 @@ notify() {   # notify <приоритет> <заглавие> <текст>
     [ -n "${NTFY_TOPIC:-}" ] || return 0
     # JSON, а не заглавки: кирилицата в HTTP заглавка пристига като „???“.
     local prio=5; [ "$1" = urgent ] || prio=3
-    python3 -c 'import json,sys; print(json.dumps({"topic":sys.argv[1],"title":sys.argv[2],"message":sys.argv[3],"priority":int(sys.argv[4]),"tags":["rotating_light"]}, ensure_ascii=False))' \
+    python3 -c 'import json,sys; print(json.dumps({"topic":sys.argv[1],"title":sys.argv[2],"message":sys.argv[3],"priority":int(sys.argv[4]),"tags":["rotating_light" if sys.argv[4]=="5" else "white_check_mark"]}, ensure_ascii=False))' \
         "$NTFY_TOPIC" "$2" "$3" "$prio" |
     curl -s -m 15 -H "Content-Type: application/json; charset=utf-8" --data-binary @- https://ntfy.sh/ >/dev/null || true
 }
@@ -100,16 +100,18 @@ acts = []
 for name, res in cur.items():
     s = st.get(name, {"down_since": None, "checks_down": 0, "phone_at": None})
     if res == "ok":
-        if s.get("down_since"):
+        if s.get("phone_at"):   # „работи“ само ако е имало тревога; кратко мигане мълчи
             acts.append(("recovered", name, f"{name} отново работи (лежеше от {s['down_since']})"))
         s = {"down_since": None, "checks_down": 0, "phone_at": None}
     else:
         s["checks_down"] = s.get("checks_down", 0) + 1
         if not s.get("down_since"):
             s["down_since"] = now
-            acts.append(("fire", name, f"Проверка отвън: {name} не отговаря ({res}) от {now}."))
+        # Тревога и Claude едва на втората поредна проверка (~4 мин): roombre.com
+        # мига за минута-две на споделения хостинг и всяко мигане будеше всички.
         if s["checks_down"] >= 2 and not s.get("phone_at"):
             s["phone_at"] = now
+            acts.append(("fire", name, f"Проверка отвън: {name} не отговаря ({res}) от {s['down_since']}."))
             acts.append(("phone", name, f"{name} не отговаря от {s['down_since']} — {res}. Claude е уведомен."))
         elif s["checks_down"] >= 2 and s.get("phone_at") and s["checks_down"] % 30 == 0:
             acts.append(("phone", name, f"{name} още не отговаря (от {s['down_since']}) — {res}."))
