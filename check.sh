@@ -135,6 +135,53 @@ done < actions.txt
 [ -n "$FIRE_TEXT" ] && fire "$FIRE_TEXT"
 rm -f actions.txt
 
+# ── Последна мярка: рестарт на машината през Leaseweb ─────────────────────────
+# Само когато сървърът е мъртъв отвътре и отвън — пазачът на него вече не може нищо.
+# Всичко трябва да е вярно:
+#   • поне 5 от 6-те неща на сървъра (5 сайта + DNS) не отговарят от 15+ минути;
+#   • от машината на GitHub интернет и Leaseweb се виждат (не е наш мрежов проблем);
+#   • в хранилището няма файл „maintenance“ (планирана работа);
+#   • последният рестарт е бил преди повече от 2 часа (без въртене в кръг).
+# LSW_KEY / LSW_SERVER — тайни в това хранилище.
+SERVER_TARGETS='app.roombre.com support.roombre.app epicstamp.com vedro.one krasotata.net dns ns1.roombre.app'
+if [ -n "${LSW_KEY:-}" ] && [ -n "${LSW_SERVER:-}" ] && [ ! -f maintenance ]; then
+    verdict=$(python3 - "$STATE" "$NOW" "$SERVER_TARGETS" <<'PY'
+import json, sys, datetime as d
+st = json.load(open(sys.argv[1])); now = d.datetime.strptime(sys.argv[2], "%Y-%m-%dT%H:%M:%SZ")
+names = ["app.roombre.com", "support.roombre.app", "epicstamp.com", "vedro.one", "krasotata.net", "dns ns1.roombre.app"]
+def mins(n):
+    s = st.get(n, {}).get("down_since")
+    return (now - d.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ")).total_seconds() / 60 if s else 0
+long_down = [n for n in names if mins(n) >= 15]
+last = st.get("_reboot_at")
+recent = last and (now - d.datetime.strptime(last, "%Y-%m-%dT%H:%M:%SZ")).total_seconds() < 7200
+print("yes" if len(long_down) >= 5 and not recent else "no", len(long_down), "recent" if recent else "")
+PY
+)
+    echo "рестарт? $verdict"
+    if [ "${verdict%% *}" = yes ]; then
+        net=$(curl -s -m 15 -o /dev/null -w '%{http_code}' https://www.google.com/generate_204)
+        lsw=$(curl -s -m 20 -H "X-LSW-Auth: $LSW_KEY" "https://api.leaseweb.com/cloud/v2/virtualServers/$LSW_SERVER" |
+              python3 -c 'import sys,json; print(json.load(sys.stdin).get("state",""))' 2>/dev/null)
+        if [ "$net" = 204 ] && [ -n "$lsw" ]; then
+            action=reboot; [ "$lsw" = RUNNING ] || action=powerOn
+            code=$(curl -s -m 30 -o /dev/null -w '%{http_code}' -X POST -H "X-LSW-Auth: $LSW_KEY" \
+                   "https://api.leaseweb.com/cloud/v2/virtualServers/$LSW_SERVER/$action")
+            echo "Leaseweb $action (състояние беше $lsw): HTTP $code"
+            python3 - "$STATE" "$NOW" <<'PY'
+import json, sys
+st = json.load(open(sys.argv[1])); st["_reboot_at"] = sys.argv[2]
+json.dump(st, open(sys.argv[1], "w"), ensure_ascii=False, indent=1, sort_keys=True)
+PY
+            msg="Сървърът не отговаряше над 15 минути (вътре и отвън). Стражът поиска $action от Leaseweb (беше $lsw, отговор $code). Обикновено тръгва за 3–5 минути."
+            notify urgent "Roombre: рестартирам сървъра" "$msg"
+            fire "$msg Провери след рестарта: ops status, watchdog-log, errors."
+        else
+            echo "не рестартирам: интернет от GitHub=$net, Leaseweb състояние='$lsw'"
+        fi
+    fi
+fi
+
 # Запис само при промяна (иначе историята се пълни с еднакви редове).
 # _last_check се сменя всеки път — затова сравняваме без него.
 if git status --porcelain -- state | grep -q '^??' || [ -n "$(git diff -I '_last_check' -- "$STATE")" ]; then

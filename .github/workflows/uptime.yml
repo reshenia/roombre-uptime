@@ -18,5 +18,7 @@ jobs:
         run: bash check.sh
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          LSW_KEY: ${{ secrets.LSW_KEY }}
+          LSW_SERVER: ${{ secrets.LSW_SERVER }}
           FIRE_URL: ${{ secrets.FIRE_URL }}
           FIRE_TOKEN: ${{ secrets.FIRE_TOKEN }}
