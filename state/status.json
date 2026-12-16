@@ -1,6 +1,6 @@
 {
  "_keepalive": "2026-12-16",
- "_last_check": "2026-12-16T22:02:31Z",
+ "_last_check": "2026-12-16T22:04:28Z",
  "app.roombre.com": {
   "checks_down": 0,
   "down_since": null,
@@ -27,8 +27,8 @@
   "phone_at": null
  },
  "roombre.com блог": {
-  "checks_down": 1,
-  "down_since": "2026-12-16T22:02:31Z",
+  "checks_down": 0,
+  "down_since": null,
   "phone_at": null
  },
  "support.roombre.app": {
