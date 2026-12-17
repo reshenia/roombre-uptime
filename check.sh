@@ -36,18 +36,24 @@ probe() {   # probe <вид> <цел> <очаквано> → „ok“ или о�
         [ -n "$out" ] && ! grep -qi 'timed out\|refused\|no servers' <<<"$out" && echo ok || echo "DNS не отговаря: ${out:0:80}"
         return
     fi
-    body=$(curl -s -m 25 -A 'RoombreUptime/1.0 (+github actions)' -w '\n%{http_code}' "$target" 2>&1)
+    local hdr; hdr=$(mktemp)
+    body=$(curl -s -m 25 -A 'RoombreUptime/1.0 (+github actions)' -D "$hdr" -w '\n%{http_code}' "$target" 2>&1)
     code=${body##*$'\n'}; body=${body%$'\n'*}
-    # Cloudflare понякога показва „Just a moment…“ на машините на GitHub. Значи
-    # Cloudflare работи — тогава питаме направо хостинга зад него.
-    if [ "$code" = 403 ] && grep -q 'challenge-platform' <<<"$body"; then
-        host=${target#https://}; host=${host%%/*}
-        origin=${ORIGINS[$host]:-}
-        if [ -n "$origin" ]; then
-            body=$(curl -s -m 25 --resolve "$host:443:$origin" -w '\n%{http_code}' "$target" 2>&1)
-            code=${body##*$'\n'}; body=${body%$'\n'*}
-        fi
+    # Сайт зад Cloudflare: при ВСЯКА грешка питаме и направо хостинга. Машините на
+    # GitHub (Azure) понякога получават от Cloudflare 403 „Just a moment…“ или 503
+    # за минути, докато за хората сайтът работи (17.12: 51 „провала“ на блога за
+    # 1,5 дни, от България 0 от 192). Тревога само ако и хостингът не отговаря.
+    host=${target#https://}; host=${host%%/*}
+    origin=${ORIGINS[$host]:-}
+    if [ -n "$origin" ] && [ "$code" != "$want" ] && ! { [ "$want" = ok ] && [ "$code" = 200 ]; }; then
+        local cfinfo
+        cfinfo=$(tr -d '\r' < "$hdr" | grep -i -E '^(server|cf-ray|cf-mitigated|retry-after):' | tr '\n' ' ')
+        echo "  $host през Cloudflare: код $code [$cfinfo] «$(tr -s ' \n\t' ' ' <<<"${body:0:160}")»" >&2
+        body=$(curl -s -m 25 --resolve "$host:443:$origin" -w '\n%{http_code}' "$target" 2>&1)
+        code=${body##*$'\n'}; body=${body%$'\n'*}
+        echo "  $host направо от хостинга: код $code" >&2
     fi
+    rm -f "$hdr"
     if [ "$want" = ok ]; then
         [ "$code" = 200 ] && [ "${body:0:2}" = ok ] && echo ok || echo "код $code, отговор „${body:0:40}“"
     else
